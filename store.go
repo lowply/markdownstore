@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 var (
@@ -237,7 +236,7 @@ func (s *Store) withMutationLock(operation func() error) error {
 	return s.withDirectoryLock(s.config.Directory, s.mu, operation)
 }
 
-func (s *Store) withDirectoryLock(directory string, mutex *sync.Mutex, operation func() error) error {
+func (s *Store) withDirectoryLock(directory string, mutex *sync.Mutex, operation func() error) (operationErr error) {
 	mutex.Lock()
 	defer mutex.Unlock()
 	if err := os.MkdirAll(directory, 0o700); err != nil {
@@ -248,10 +247,14 @@ func (s *Store) withDirectoryLock(directory string, mutex *sync.Mutex, operation
 	if err != nil {
 		return fmt.Errorf("open mutation lock: %w", err)
 	}
-	defer lockFile.Close()
-	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
-		return fmt.Errorf("lock canonical directory: %w", err)
+	lockFile, err = acquireMutationLock(lockPath, lockFile)
+	if err != nil {
+		return err
 	}
-	defer syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
+	defer func() {
+		if cleanupErr := releaseMutationLock(lockPath, lockFile); cleanupErr != nil {
+			operationErr = errors.Join(operationErr, cleanupErr)
+		}
+	}()
 	return operation()
 }

@@ -51,6 +51,8 @@ The library owns:
 Markdown remains canonical. The SQLite database can be deleted and rebuilt by
 calling `Reconcile`.
 
+The mutation lock file is removed after each operation, including failed operations. A process terminated before cleanup can leave a file that a later operation removes. All processes sharing a directory must use versions that support removable locks; older versions can bypass the lock after it is removed and must be stopped or upgraded first.
+
 Metadata keys and values are application-defined scalar strings. Filters may
 only use keys declared in `Fields`. The number of `SearchSlots` returned by the
 codec must match `SearchWeights`. Consumers must change `SchemaID` when
